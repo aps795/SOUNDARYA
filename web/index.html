@@ -1030,73 +1030,244 @@
       }
     }
 
-    // Web Speech API Microphone setup
-    function setupWebSpeech() {
-      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SpeechRecognition) {
-        console.warn('SpeechRecognition API not available in this browser.');
+    // Web Speech API Microphone setup (Push-to-Talk + Real Continuous Listening)
+    let continuousMode = false;
+    let shouldRestartContinuous = false;
+    let pendingFinalTranscript = '';
+    let activeRecognitionLang = 'en-IN';
+    let micPermissionGranted = false;
+
+    function setMicStatus(label, color = 'var(--text-muted)') {
+      const el = document.getElementById('micStatusText');
+      if (el) {
+        el.innerText = label;
+        el.style.color = color;
+      }
+    }
+
+    function reportVoiceError(code, fallbackMsg) {
+      let friendly = fallbackMsg || `Voice error (${code}).`;
+      if (code === 'not-allowed' || code === 'service-not-allowed') {
+        friendly = 'Microphone permission was blocked. Please allow microphone access in your browser address bar and try again.';
+        continuousMode = false;
+        shouldRestartContinuous = false;
+        const chk = document.getElementById('chkContinuous');
+        if (chk) chk.checked = false;
+      } else if (code === 'audio-capture') {
+        friendly = 'No working microphone was detected on this device.';
+      } else if (code === 'no-speech') {
+        setMicStatus('MIC: NO SPEECH', 'var(--warning)');
+        return; // Don't spam chat on normal silence
+      } else if (code === 'network') {
+        friendly = 'Browser speech recognition hit a network error. Please check your internet connection or use Chrome/Edge.';
+      } else if (code === 'language-not-supported' && activeRecognitionLang !== 'en-US') {
+        activeRecognitionLang = 'en-US';
+        if (recognition) recognition.lang = 'en-US';
+        friendly = 'Selected voice language is unavailable in this browser; switched to English (US). Please tap Push to Talk again.';
+      } else if (code === 'aborted') {
         return;
       }
-      recognition = new SpeechRecognition();
-      recognition.continuous = false;
-      recognition.interimResults = false;
-      recognition.lang = 'en-IN'; // Indian English / Hindi phonetic compatibility
+      setMicStatus('MIC: ERROR', 'var(--danger)');
+      appendMessage('SOUNDARYA', friendly, true);
+    }
 
-      recognition.onstart = () => {
+    function buildRecognitionInstance() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) return null;
+
+      const rec = new SpeechRecognition();
+      rec.continuous = false;
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+      rec.lang = activeRecognitionLang;
+
+      rec.onstart = () => {
         isListening = true;
+        pendingFinalTranscript = '';
         document.getElementById('btnPtt').classList.add('active');
-        document.getElementById('micStatusText').innerText = 'MIC: LISTENING...';
-        document.getElementById('micStatusText').style.color = 'var(--cyan)';
+        document.getElementById('pttLabel').innerText = 'Listening...';
+        setMicStatus('MIC: LISTENING...', 'var(--success)');
         setAssistantState('LISTENING');
       };
 
-      recognition.onresult = (event) => {
-        const text = event.results[0][0].transcript;
-        document.getElementById('userCommandInput').value = text;
-        executeCommand();
+      rec.onresult = (event) => {
+        let interimText = '';
+        let finalText = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const piece = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            finalText += piece;
+          } else {
+            interimText += piece;
+          }
+        }
+        if (finalText.trim()) {
+          pendingFinalTranscript = (pendingFinalTranscript + ' ' + finalText).trim();
+          document.getElementById('userCommandInput').value = pendingFinalTranscript;
+        } else if (interimText.trim()) {
+          document.getElementById('userCommandInput').value = interimText.trim();
+        }
       };
 
-      recognition.onerror = (e) => {
-        console.error('Speech recognition error:', e);
-        stopListening();
+      rec.onerror = (e) => {
+        console.error('Speech recognition error:', e.error);
+        reportVoiceError(e.error || 'unknown', e.message);
+        if (e.error === 'not-allowed' || e.error === 'audio-capture' || e.error === 'service-not-allowed') {
+          shouldRestartContinuous = false;
+        }
       };
 
-      recognition.onend = () => {
+      rec.onend = () => {
+        const spoken = pendingFinalTranscript.trim() || document.getElementById('userCommandInput').value.trim();
+        const hadFinal = Boolean(pendingFinalTranscript.trim());
+        pendingFinalTranscript = '';
         stopListening();
+
+        if (hadFinal && spoken) {
+          // Handle voice STOP immediately without waiting for server
+          const normalized = spoken.toLowerCase().replace(/[,!.?]+/g, '').trim();
+          if (['soundarya stop', 'stop soundarya', 'stop speaking', 'emergency stop'].includes(normalized)) {
+            if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+            shouldRestartContinuous = false;
+            continuousMode = false;
+            const chk = document.getElementById('chkContinuous');
+            if (chk) chk.checked = false;
+            if (!emergencyStopped) toggleEmergencyStop();
+            return;
+          }
+
+          // In continuous mode require wake word so background chatter is ignored
+          if (continuousMode) {
+            const wakeMatch = spoken.match(/^\s*(?:hey|hi|hello|ok|okay|suno)?\s*soundarya[,:.\s]*(.*)$/i);
+            if (!wakeMatch) {
+              document.getElementById('userCommandInput').value = '';
+            } else {
+              const cmd = (wakeMatch[1] || '').trim();
+              if (cmd) {
+                document.getElementById('userCommandInput').value = cmd;
+                executeCommand();
+              }
+            }
+          } else {
+            document.getElementById('userCommandInput').value = spoken;
+            executeCommand();
+          }
+        }
+
+        // Restart cleanly when continuous listening mode is enabled
+        if (continuousMode && shouldRestartContinuous) {
+          setTimeout(() => {
+            const isSpeaking = ('speechSynthesis' in window) && window.speechSynthesis.speaking;
+            if (continuousMode && !isListening && !isSpeaking) {
+              startRecognitionSafe();
+            }
+          }, 450);
+        }
       };
+
+      return rec;
+    }
+
+    function setupWebSpeech() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        setMicStatus('MIC: UNSUPPORTED', 'var(--danger)');
+        return;
+      }
+      if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+        setMicStatus('MIC: HTTPS REQUIRED', 'var(--warning)');
+      }
+      recognition = buildRecognitionInstance();
     }
     setupWebSpeech();
 
-    function togglePushToTalk() {
-      if (!recognition) {
-        alert('Web Speech API is supported on Google Chrome, Edge, and Safari.');
+    async function ensureMicrophonePermission() {
+      if (micPermissionGranted) return true;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        return true; // Let SpeechRecognition trigger its own prompt
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream.getTracks().forEach(t => t.stop());
+        micPermissionGranted = true;
+        return true;
+      } catch (err) {
+        reportVoiceError('not-allowed', err.message);
+        return false;
+      }
+    }
+
+    async function startRecognitionSafe() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        appendMessage('SOUNDARYA', 'Voice commands are not supported in this browser. Please open SOUNDARYA in Google Chrome, Microsoft Edge, or Safari.', true);
         return;
       }
+      if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+        appendMessage('SOUNDARYA', 'Microphone access requires HTTPS or http://localhost. Please open the HTTPS link.', true);
+        return;
+      }
+
+      // Stop any ongoing speech so the mic does not record SOUNDARYA's own voice
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+
+      const ok = await ensureMicrophonePermission();
+      if (!ok) return;
+
+      // Always rebuild a fresh instance if previous one errored out or got stuck
+      try {
+        if (recognition && isListening) {
+          recognition.abort();
+        }
+      } catch (_) {}
+      recognition = buildRecognitionInstance();
+      if (!recognition) return;
+      recognition.lang = activeRecognitionLang;
+
+      try {
+        recognition.start();
+      } catch (e) {
+        console.warn('Recognition start retry:', e);
+        reportVoiceError('unknown', `Could not start microphone: ${e.message}`);
+        stopListening();
+      }
+    }
+
+    function togglePushToTalk() {
       if (isListening) {
-        recognition.stop();
+        shouldRestartContinuous = false;
+        try {
+          if (recognition) recognition.stop();
+        } catch (_) {}
         stopListening();
       } else {
-        try {
-          recognition.start();
-        } catch (e) {
-          console.warn('Recognition start exception:', e);
-        }
+        shouldRestartContinuous = continuousMode;
+        startRecognitionSafe();
       }
     }
 
     function stopListening() {
       isListening = false;
       document.getElementById('btnPtt').classList.remove('active');
-      document.getElementById('micStatusText').innerText = 'MIC: READY';
-      document.getElementById('micStatusText').style.color = 'var(--text-muted)';
+      document.getElementById('pttLabel').innerText = 'Push to Talk';
+      setMicStatus('MIC: READY', 'var(--text-muted)');
       if (assistantState === 'LISTENING') {
         setAssistantState('IDLE');
       }
     }
 
     function toggleContinuous(enabled) {
-      if (enabled) {
-        alert('Continuous listening activated. SOUNDARYA will monitor speech continuously.');
+      continuousMode = Boolean(enabled);
+      shouldRestartContinuous = continuousMode;
+      if (continuousMode) {
+        appendMessage('SOUNDARYA', 'Continuous listening enabled. Say "Hey SOUNDARYA" followed by your command, or say "SOUNDARYA STOP" to pause.', true);
+        startRecognitionSafe();
+      } else {
+        try {
+          if (recognition && isListening) recognition.stop();
+        } catch (_) {}
+        stopListening();
+        appendMessage('SOUNDARYA', 'Continuous listening turned off.', true);
       }
     }
 
@@ -1181,7 +1352,12 @@
       utterance.volume = 0.88;
 
       utterance.onstart = () => setAssistantState('SPEAKING');
-      utterance.onend = () => setAssistantState('IDLE');
+      utterance.onend = () => {
+        setAssistantState('IDLE');
+        if (continuousMode && shouldRestartContinuous && !isListening) {
+          setTimeout(() => startRecognitionSafe(), 350);
+        }
+      };
       utterance.onerror = () => setAssistantState('IDLE');
       window.speechSynthesis.speak(utterance);
     }
@@ -1296,7 +1472,8 @@
         emergencyStopped = Boolean(data.emergency_stop);
         updateStopButtons();
         if (recognition) {
-          recognition.lang = data.language === 'Hindi' ? 'hi-IN' : (data.language === 'Hinglish' ? 'en-IN' : 'en-US');
+          activeRecognitionLang = data.language === 'Hindi' ? 'hi-IN' : (data.language === 'Hinglish' ? 'en-IN' : 'en-IN');
+          recognition.lang = activeRecognitionLang;
         }
       } catch (e) {
         console.warn('Settings fetch error:', e);

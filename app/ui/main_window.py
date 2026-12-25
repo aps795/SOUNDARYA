@@ -33,6 +33,10 @@ from app.ui.components.confirm_dialog import SecurityConfirmDialog
 class SoundaryaMainWindow(QMainWindow if HAS_PYSIDE else object):  # type: ignore
     """Main desktop interface integrating holographic AI orb, voice controls, and system HUD."""
 
+    if HAS_PYSIDE:
+        voice_text_signal = Signal(str)
+        state_change_signal = Signal(object)
+
     def __init__(self) -> None:
         if not HAS_PYSIDE:
             return
@@ -40,6 +44,9 @@ class SoundaryaMainWindow(QMainWindow if HAS_PYSIDE else object):  # type: ignor
         self.setWindowTitle(f"{config.assistant_name} — Personal AI Operating Assistant")
         self.resize(config.get_setting("ui", "window_width", 1280), config.get_setting("ui", "window_height", 820))
         self.setStyleSheet(STYLESHEET)
+
+        self.voice_text_signal.connect(self._handle_user_command)
+        self.state_change_signal.connect(self._apply_assistant_state)
 
         self._init_ui()
         self._wire_engine_events()
@@ -163,6 +170,10 @@ class SoundaryaMainWindow(QMainWindow if HAS_PYSIDE else object):  # type: ignor
         voice_controller.set_callback(self._on_voice_transcribed)
 
     def _on_assistant_state_change(self, state: AssistantState) -> None:
+        # Marshal safely onto Qt main GUI thread
+        self.state_change_signal.emit(state)
+
+    def _apply_assistant_state(self, state: AssistantState) -> None:
         self.ai_orb.set_state(state)
         self.status_badge.setText(f"STATUS: {state.value.upper()}")
         if state == AssistantState.ERROR:
@@ -180,20 +191,41 @@ class SoundaryaMainWindow(QMainWindow if HAS_PYSIDE else object):  # type: ignor
         return dialog.exec() == SecurityConfirmDialog.Accepted
 
     def _handle_user_command(self, text: str) -> None:
+        self.chat_panel.mic_status.setText("MIC: READY")
+        self.chat_panel.mic_status.setStyleSheet("color: #8e9aaf; font-weight: bold;")
         self.chat_panel.add_message("USER", text, is_assistant=False)
         # Process command through core engine
         response = core_engine.process_command(text, speak_output=config.voice_output_enabled)
         self.chat_panel.add_message("SOUNDARYA", response, is_assistant=True)
 
     def _on_voice_transcribed(self, text: str) -> None:
-        # Route voice transcription to command handler
-        self._handle_user_command(text)
+        # Marshal voice transcription from background thread onto Qt main thread
+        self.voice_text_signal.emit(text)
 
     def _toggle_push_to_talk(self) -> None:
+        if voice_controller.muted:
+            self.chat_panel.mic_status.setText("MIC: MUTED")
+            self.chat_panel.mic_status.setStyleSheet("color: #ff0054; font-weight: bold;")
+            self.chat_panel.add_message("SOUNDARYA", "Your microphone is currently muted. Please unmute it first.", is_assistant=True)
+            return
+
+        started = voice_controller.start_push_to_talk()
+        if not started:
+            status = voice_controller.get_status().get("stt", {})
+            if not status.get("available"):
+                self.chat_panel.mic_status.setText("MIC: UNAVAILABLE")
+                self.chat_panel.mic_status.setStyleSheet("color: #ffb703; font-weight: bold;")
+                self.chat_panel.add_message(
+                    "SOUNDARYA",
+                    "Local microphone capture requires SpeechRecognition and PyAudio (or faster-whisper). "
+                    "Please install them from requirements-desktop.txt.",
+                    is_assistant=True,
+                )
+            return
+
         self.chat_panel.mic_status.setText("MIC: LISTENING...")
         self.chat_panel.mic_status.setStyleSheet("color: #00e5ff; font-weight: bold;")
         core_engine.set_state(AssistantState.LISTENING)
-        voice_controller.start_push_to_talk()
 
     def _toggle_mute(self) -> None:
         is_muted = voice_controller.toggle_mute()
