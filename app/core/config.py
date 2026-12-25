@@ -76,15 +76,26 @@ class AppConfig:
     def __init__(self, root_dir: Path | None = None) -> None:
         self.root_dir = root_dir or PROJECT_ROOT
         self.config_dir = self.root_dir / "config"
-        self.data_dir = self.root_dir / "data"
+
+        # Use writable /tmp directory on read-only serverless environments (e.g., Vercel)
+        if os.getenv("VERCEL") or os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
+            self.data_dir = Path("/tmp") / "soundarya_data"
+        else:
+            self.data_dir = self.root_dir / "data"
+
+        try:
+            self.data_dir.mkdir(parents=True, exist_ok=True)
+            (self.data_dir / "documents").mkdir(parents=True, exist_ok=True)
+            (self.data_dir / "vector_store").mkdir(parents=True, exist_ok=True)
+        except OSError:
+            self.data_dir = Path("/tmp") / "soundarya_data"
+            self.data_dir.mkdir(parents=True, exist_ok=True)
+            (self.data_dir / "documents").mkdir(parents=True, exist_ok=True)
+            (self.data_dir / "vector_store").mkdir(parents=True, exist_ok=True)
+
         self.documents_dir = self.data_dir / "documents"
         self.vector_store_dir = self.data_dir / "vector_store"
         self.db_path = self.data_dir / "soundarya.db"
-
-        # Ensure essential directories exist
-        self.data_dir.mkdir(parents=True, exist_ok=True)
-        self.documents_dir.mkdir(parents=True, exist_ok=True)
-        self.vector_store_dir.mkdir(parents=True, exist_ok=True)
 
         # Load environment variables
         load_env(self.root_dir / ".env")

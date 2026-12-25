@@ -7,6 +7,7 @@ from pathlib import Path
 from app.core.config import config
 from app.core.engine import core_engine
 from app.core.state import AssistantState
+from web_server import SoundaryaHTTPHandler
 
 # Configure application logging
 logging.basicConfig(
@@ -14,6 +15,10 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] [%(name)s] %(message)s"
 )
 logger = logging.getLogger("Soundarya.Main")
+
+
+class handler(SoundaryaHTTPHandler):
+    """Top-level HTTP handler entrypoint for Vercel Python serverless runtime."""
 
 
 def run_cli_mode() -> None:

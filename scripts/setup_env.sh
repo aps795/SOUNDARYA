@@ -21,7 +21,7 @@ pip install --upgrade pip
 
 # Install dependencies
 echo "[-] Installing requirements..."
-pip install -r requirements.txt
+pip install -r requirements-desktop.txt
 
 # Create .env from template if missing
 if [ ! -f ".env" ]; then
