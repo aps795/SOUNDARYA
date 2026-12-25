@@ -23,13 +23,13 @@ class TestDatabaseRepositories(unittest.TestCase):
     def test_user_profile(self) -> None:
         repo = UserProfileRepository(self.engine)
         profile = repo.get_profile()
-        self.assertEqual(profile["preferred_name"], "Commander")
-        self.assertEqual(profile["preferred_language"], "Hinglish")
+        self.assertEqual(profile["preferred_name"], "User")
+        self.assertEqual(profile["preferred_language"], "English")
 
-        repo.update_profile(name="Tony Stark", language="English", voice_rate=180)
+        repo.update_profile(name="Tony Stark", language="Hinglish", voice_rate=180)
         updated = repo.get_profile()
         self.assertEqual(updated["preferred_name"], "Tony Stark")
-        self.assertEqual(updated["preferred_language"], "English")
+        self.assertEqual(updated["preferred_language"], "Hinglish")
 
     def test_personal_memory_crud(self) -> None:
         repo = PersonalMemoryRepository(self.engine)

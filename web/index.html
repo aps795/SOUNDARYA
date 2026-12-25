@@ -658,8 +658,9 @@
     </div>
     <div class="top-meta">
       <div class="meta-chip" id="clockDisplay">00:00:00 UTC</div>
-      <div class="meta-chip" id="engineDisplay">ENGINE: LOCAL KERNEL</div>
+      <div class="meta-chip" id="modeDisplay">MODE: ASSISTED</div>
       <div class="status-badge" id="systemStatusBadge">STATUS: IDLE</div>
+      <button class="btn" id="btnTopStop" style="flex: 0 0 auto; border-color: var(--danger); color: var(--danger); padding: 5px 12px; font-size: 0.78rem;" onclick="toggleEmergencyStop()">STOP</button>
     </div>
   </header>
 
@@ -744,6 +745,7 @@
         <button class="tab-btn active" onclick="switchTab('tab-terminal', this)">◈ TERMINAL & CHAT</button>
         <button class="tab-btn" onclick="switchTab('tab-apps', this)">◈ APP REGISTRY</button>
         <button class="tab-btn" onclick="switchTab('tab-memory', this)">◈ MEMORY VAULT</button>
+        <button class="tab-btn" onclick="switchTab('tab-settings', this)">◈ SETTINGS & SAFETY</button>
       </div>
 
       <!-- Tab 1: Terminal & Chat -->
@@ -752,23 +754,23 @@
           <!-- Initial Welcome Message -->
           <div class="chat-bubble bubble-assistant">
             <div class="bubble-sender">◈ SOUNDARYA</div>
-            <div>Online and calibrated. Systems operating at full efficiency. How may I assist you, Commander?</div>
+            <div>Online and ready. Default language is English (Hindi and Hinglish are also supported from Settings). How can I assist you?</div>
           </div>
         </div>
 
         <!-- Quick Command Pills -->
         <div class="quick-pills">
-          <div class="pill" onclick="sendQuickCommand('Chrome kholo')">Chrome kholo</div>
-          <div class="pill" onclick="sendQuickCommand('Downloads folder open karo')">Downloads folder open karo</div>
-          <div class="pill" onclick="sendQuickCommand('System status batao')">System status batao</div>
-          <div class="pill" onclick="sendQuickCommand('Aaj ka schedule batao')">Aaj ka schedule</div>
-          <div class="pill" onclick="sendQuickCommand('Notes mein search karo')">Notes search</div>
+          <div class="pill" onclick="sendQuickCommand('Open Visual Studio Code, create a new Python file named main.py, write a calculator program, and save it on my Desktop.')">Create Python calculator</div>
+          <div class="pill" onclick="sendQuickCommand('Create a folder named My Projects on Desktop')">Create Desktop folder</div>
+          <div class="pill" onclick="sendQuickCommand('Open my Downloads folder and find the latest PDF')">Find latest PDF</div>
+          <div class="pill" onclick="sendQuickCommand('Show system status')">System status</div>
+          <div class="pill" onclick="sendQuickCommand('Show pending tasks')">Pending tasks</div>
         </div>
 
         <!-- Input Bar -->
         <div class="input-bar">
-          <input type="text" class="input-field" id="userCommandInput" placeholder="Command or inquiry... (e.g. 'Chrome kholo', 'system status batao')" onkeydown="if(event.key==='Enter') executeCommand()">
-          <button class="btn btn-primary" style="flex: 0 0 110px;" onclick="executeCommand()">TRANSMIT</button>
+          <input type="text" class="input-field" id="userCommandInput" placeholder="Enter command or question... (e.g. 'Hey SOUNDARYA, open Chrome and search for AI')" onkeydown="if(event.key==='Enter') executeCommand()">
+          <button class="btn btn-primary" style="flex: 0 0 110px;" onclick="executeCommand()">SEND</button>
           <button class="btn" style="flex: 0 0 44px; font-size: 1.1rem;" onclick="togglePushToTalk()">🎤</button>
         </div>
       </div>
@@ -806,6 +808,51 @@
 
         <div class="memory-list" id="memoryList">
           <!-- Loaded dynamically -->
+        </div>
+      </div>
+
+      <!-- Tab 4: Settings, Permissions & Audit Log -->
+      <div class="tab-content" id="tab-settings">
+        <div class="memory-form">
+          <div class="section-title">Assistant Language &amp; Control Mode</div>
+          <div class="memory-input-row">
+            <div style="flex: 1; display: flex; flex-direction: column; gap: 4px;">
+              <label style="font-size: 0.78rem; color: var(--text-muted);">Response Language</label>
+              <select class="text-input" id="settingLanguage">
+                <option value="English">English (Default)</option>
+                <option value="Hindi">Hindi</option>
+                <option value="Hinglish">Hinglish</option>
+              </select>
+            </div>
+            <div style="flex: 1; display: flex; flex-direction: column; gap: 4px;">
+              <label style="font-size: 0.78rem; color: var(--text-muted);">Control Mode</label>
+              <select class="text-input" id="settingMode">
+                <option value="safe">Mode 1 — Safe Mode</option>
+                <option value="assisted">Mode 2 — Assisted Mode</option>
+                <option value="advanced">Mode 3 — Advanced Mode</option>
+              </select>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-primary" onclick="saveSettings()">SAVE SETTINGS</button>
+            <button class="btn" id="btnEmergencySettings" style="border-color: var(--danger); color: var(--danger);" onclick="toggleEmergencyStop()">EMERGENCY STOP</button>
+          </div>
+        </div>
+
+        <div class="telemetry-card">
+          <div class="section-title">
+            <span>Paired Mobile Devices</span>
+            <button class="btn" style="flex: 0 0 auto; padding: 3px 10px; font-size: 0.72rem;" onclick="fetchDevices()">REFRESH</button>
+          </div>
+          <div id="devicesList" style="font-size: 0.85rem; color: var(--text-muted);">No mobile devices paired yet.</div>
+        </div>
+
+        <div class="telemetry-card" style="flex: 1;">
+          <div class="section-title">
+            <span>Action Audit Log</span>
+            <button class="btn" style="flex: 0 0 auto; padding: 3px 10px; font-size: 0.72rem;" onclick="fetchAuditLog()">REFRESH</button>
+          </div>
+          <div id="auditLogList" style="max-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; font-family: 'JetBrains Mono', monospace; font-size: 0.75rem;"></div>
         </div>
       </div>
     </div>
@@ -1126,35 +1173,166 @@
       transcript.scrollTop = transcript.scrollHeight;
     }
 
-    // Real-Time Telemetry Polling
+    // Real-Time Telemetry Polling (never fabricates unavailable values)
     async function pollTelemetry() {
       try {
         const res = await fetch('/api/telemetry');
         const data = await res.json();
-        
-        document.getElementById('cpuVal').innerText = `${data.cpu_percent}%`;
-        document.getElementById('cpuBar').style.width = `${data.cpu_percent}%`;
 
-        document.getElementById('ramVal').innerText = `${data.ram_percent}% (${data.ram_used_gb}/${data.ram_total_gb} GB)`;
-        document.getElementById('ramBar').style.width = `${data.ram_percent}%`;
+        if (data.cpu_percent !== null && data.cpu_percent !== undefined) {
+          document.getElementById('cpuVal').innerText = `${data.cpu_percent}%`;
+          document.getElementById('cpuBar').style.width = `${data.cpu_percent}%`;
+        } else {
+          document.getElementById('cpuVal').innerText = 'N/A';
+          document.getElementById('cpuBar').style.width = '0%';
+        }
+
+        if (data.ram_percent !== null && data.ram_percent !== undefined) {
+          document.getElementById('ramVal').innerText = `${data.ram_percent}% (${data.ram_used_gb}/${data.ram_total_gb} GB)`;
+          document.getElementById('ramBar').style.width = `${data.ram_percent}%`;
+        } else {
+          document.getElementById('ramVal').innerText = 'N/A';
+          document.getElementById('ramBar').style.width = '0%';
+        }
 
         document.getElementById('diskVal').innerText = `${data.disk_free_gb} GB free`;
         document.getElementById('diskBar').style.width = `${data.disk_percent}%`;
 
         if (data.battery_percent !== null && data.battery_percent !== undefined) {
-          const plug = data.battery_plugged ? '⚡ ' : '';
+          const plug = data.battery_plugged ? 'Charging ' : '';
           document.getElementById('batteryVal').innerText = `BATTERY: ${plug}${data.battery_percent}%`;
         } else {
-          document.getElementById('batteryVal').innerText = 'POWER: AC Active';
+          document.getElementById('batteryVal').innerText = 'BATTERY: N/A';
         }
 
-        document.getElementById('uptimeVal').innerText = `UPTIME: ${data.uptime_hours}h`;
+        document.getElementById('uptimeVal').innerText =
+          (data.uptime_hours !== null && data.uptime_hours !== undefined)
+            ? `UPTIME: ${data.uptime_hours}h`
+            : 'UPTIME: N/A';
       } catch (e) {
         console.warn('Telemetry polling error:', e);
       }
     }
     setInterval(pollTelemetry, 2000);
     pollTelemetry();
+
+    let emergencyStopped = false;
+
+    async function fetchSettings() {
+      try {
+        const res = await fetch('/api/settings');
+        const data = await res.json();
+        document.getElementById('settingLanguage').value = data.language || 'English';
+        document.getElementById('settingMode').value = data.control_mode || 'assisted';
+        document.getElementById('modeDisplay').innerText = `MODE: ${(data.control_mode || 'assisted').toUpperCase()}`;
+        emergencyStopped = Boolean(data.emergency_stop);
+        updateStopButtons();
+        if (recognition) {
+          recognition.lang = data.language === 'Hindi' ? 'hi-IN' : (data.language === 'Hinglish' ? 'en-IN' : 'en-US');
+        }
+      } catch (e) {
+        console.warn('Settings fetch error:', e);
+      }
+    }
+
+    function updateStopButtons() {
+      const topBtn = document.getElementById('btnTopStop');
+      const setBtn = document.getElementById('btnEmergencySettings');
+      if (emergencyStopped) {
+        topBtn.innerText = 'RESUME';
+        topBtn.style.borderColor = 'var(--success)';
+        topBtn.style.color = 'var(--success)';
+        setBtn.innerText = 'RESUME AUTOMATION';
+        setBtn.style.borderColor = 'var(--success)';
+        setBtn.style.color = 'var(--success)';
+        setAssistantState('ERROR');
+      } else {
+        topBtn.innerText = 'STOP';
+        topBtn.style.borderColor = 'var(--danger)';
+        topBtn.style.color = 'var(--danger)';
+        setBtn.innerText = 'EMERGENCY STOP';
+        setBtn.style.borderColor = 'var(--danger)';
+        setBtn.style.color = 'var(--danger)';
+      }
+    }
+
+    async function saveSettings() {
+      const language = document.getElementById('settingLanguage').value;
+      const control_mode = document.getElementById('settingMode').value;
+      try {
+        const res = await fetch('/api/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ language, control_mode })
+        });
+        const data = await res.json();
+        if (data.success) {
+          document.getElementById('modeDisplay').innerText = `MODE: ${data.control_mode.toUpperCase()}`;
+          if (recognition) {
+            recognition.lang = data.language === 'Hindi' ? 'hi-IN' : (data.language === 'Hinglish' ? 'en-IN' : 'en-US');
+          }
+          appendMessage('SOUNDARYA', `Settings saved. Language: ${data.language}, Control mode: ${data.control_mode.toUpperCase()}.`, true);
+        }
+      } catch (e) {
+        appendMessage('SOUNDARYA', `Failed to save settings: ${e}`, true);
+      }
+    }
+
+    async function toggleEmergencyStop() {
+      const endpoint = emergencyStopped ? '/api/reset' : '/api/stop';
+      try {
+        const res = await fetch(endpoint, { method: 'POST' });
+        const data = await res.json();
+        emergencyStopped = Boolean(data.emergency_stop);
+        updateStopButtons();
+        if (!emergencyStopped) setAssistantState('IDLE');
+        appendMessage('SOUNDARYA', data.message, true);
+        fetchAuditLog();
+      } catch (e) {
+        console.error('Emergency stop error:', e);
+      }
+    }
+
+    async function fetchAuditLog() {
+      try {
+        const res = await fetch('/api/audit');
+        const data = await res.json();
+        const container = document.getElementById('auditLogList');
+        container.innerHTML = '';
+        if (!data.logs || data.logs.length === 0) {
+          container.innerHTML = '<div style="color: var(--text-muted);">No actions recorded yet.</div>';
+          return;
+        }
+        data.logs.forEach(entry => {
+          const row = document.createElement('div');
+          const color = entry.status === 'completed' ? 'var(--success)' : (entry.allowed ? 'var(--cyan)' : 'var(--danger)');
+          row.style.cssText = `padding: 6px 8px; background: rgba(18,24,38,0.85); border-left: 3px solid ${color}; border-radius: 4px;`;
+          row.innerText = `[${entry.status.toUpperCase()}] ${entry.action_name} (${entry.source}) — ${entry.message || ''}`;
+          container.appendChild(row);
+        });
+      } catch (e) {
+        console.warn('Audit log fetch error:', e);
+      }
+    }
+
+    async function fetchDevices() {
+      try {
+        const res = await fetch('/api/devices');
+        const data = await res.json();
+        const el = document.getElementById('devicesList');
+        if (!data.devices || data.devices.length === 0) {
+          el.innerText = 'No mobile devices paired yet. Use the Local Device Agent pairing endpoint to connect SOUNDARYA MOBILE.';
+          return;
+        }
+        el.innerHTML = data.devices.map(d =>
+          `<div>• <strong>${d.device_name}</strong> (${d.device_id}) — ${d.approved ? 'Approved' : 'Revoked'}</div>`
+        ).join('');
+      } catch (e) {
+        console.warn('Device list error:', e);
+      }
+    }
+
+    fetchSettings();
 
     // Tab Switching
     function switchTab(tabId, btn) {
@@ -1165,6 +1343,7 @@
 
       if (tabId === 'tab-apps' && installedApps.length === 0) fetchApps();
       if (tabId === 'tab-memory' && personalMemories.length === 0) fetchMemories();
+      if (tabId === 'tab-settings') { fetchSettings(); fetchAuditLog(); fetchDevices(); }
     }
 
     // App Registry Tab

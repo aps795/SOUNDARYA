@@ -54,6 +54,7 @@ class AppLauncher:
 
     def _scan_windows_apps(self) -> int:
         count = 0
+        seen_paths: set[str] = set()
         start_menus = [
             Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs",
             Path(os.environ.get("ProgramData", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs"
@@ -63,12 +64,40 @@ class AppLauncher:
                 continue
             for link in menu.rglob("*.lnk"):
                 name = link.stem
+                if "uninstall" in name.lower():
+                    continue
+                path_str = str(link)
+                if path_str in seen_paths:
+                    continue
+                seen_paths.add(path_str)
                 aliases = self._generate_default_aliases(name)
                 self.repo.register_app(
                     name=name,
-                    executable_path=str(link),
+                    executable_path=path_str,
                     aliases=aliases,
                     category=self._categorize_app(name)
+                )
+                count += 1
+
+        # Also check common Windows user/system executable locations
+        extra_execs = [
+            ("Notepad", Path(os.environ.get("WINDIR", "C:\\Windows")) / "System32" / "notepad.exe"),
+            ("Calculator", Path(os.environ.get("WINDIR", "C:\\Windows")) / "System32" / "calc.exe"),
+            ("File Explorer", Path(os.environ.get("WINDIR", "C:\\Windows")) / "explorer.exe"),
+            ("Visual Studio Code", Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Microsoft VS Code" / "Code.exe"),
+            ("Visual Studio Code", Path(os.environ.get("ProgramFiles", "C:\\Program Files")) / "Microsoft VS Code" / "Code.exe"),
+            ("Google Chrome", Path(os.environ.get("ProgramFiles", "C:\\Program Files")) / "Google" / "Chrome" / "Application" / "chrome.exe"),
+            ("Google Chrome", Path(os.environ.get("ProgramFiles(x86)", "C:\\Program Files (x86)")) / "Google" / "Chrome" / "Application" / "chrome.exe"),
+            ("Microsoft Edge", Path(os.environ.get("ProgramFiles(x86)", "C:\\Program Files (x86)")) / "Microsoft" / "Edge" / "Application" / "msedge.exe"),
+        ]
+        for name, exe in extra_execs:
+            if exe.exists() and str(exe) not in seen_paths:
+                seen_paths.add(str(exe))
+                self.repo.register_app(
+                    name=name,
+                    executable_path=str(exe),
+                    aliases=self._generate_default_aliases(name),
+                    category=self._categorize_app(name),
                 )
                 count += 1
         return count
@@ -129,20 +158,22 @@ class AppLauncher:
             return "productivity"
         return "general"
 
-    def launch_app(self, query: str) -> tuple[bool, str]:
+    def launch_app(self, query: str, args: Optional[List[str]] = None) -> tuple[bool, str]:
         """Find an application by query/alias and launch it."""
         app = self.repo.find_app(query)
         if not app:
-            # If not in registry, attempt direct launch by name
+            # If not in registry, attempt direct macOS /Applications bundle lookup
             if os_bridge.is_mac:
                 mac_app = Path(f"/Applications/{query}.app")
                 if mac_app.exists():
-                    os_bridge.launch_binary(str(mac_app))
-                    return True, f"Launched {query}."
-            return False, f"Application '{query}' not found in registry."
+                    ok = os_bridge.launch_binary(str(mac_app), args=args)
+                    if ok:
+                        return True, f"Launched {query}."
+                    return False, f"Failed to launch {query} at {mac_app}."
+            return False, f"Application '{query}' was not found in the installed app registry."
 
         path = app["executable_path"]
-        success = os_bridge.launch_binary(path)
+        success = os_bridge.launch_binary(path, args=args)
         if success:
             self.repo.record_launch(app["id"])
             return True, f"Launched {app['name']} successfully."

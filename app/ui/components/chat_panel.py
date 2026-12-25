@@ -63,11 +63,11 @@ class ChatPanel(QWidget if HAS_PYSIDE else object):  # type: ignore
         quick_layout = QHBoxLayout()
         quick_layout.setSpacing(6)
         quick_commands = [
-            "Chrome kholo",
-            "Downloads open karo",
-            "System status batao",
-            "Aaj ka schedule",
-            "Notes search AI"
+            "Open Visual Studio Code",
+            "Create a folder named My Projects on Desktop",
+            "Show system status",
+            "Show pending tasks",
+            "Open Downloads folder"
         ]
         for cmd in quick_commands:
             btn = QPushButton(cmd)
@@ -96,7 +96,7 @@ class ChatPanel(QWidget if HAS_PYSIDE else object):  # type: ignore
         input_layout.setSpacing(8)
 
         self.input_field = QLineEdit()
-        self.input_field.setPlaceholderText("Command or question... (e.g. 'Soundarya, VS Code kholo')")
+        self.input_field.setPlaceholderText("Enter command or question... (e.g. 'Hey SOUNDARYA, open Visual Studio Code')")
         self.input_field.returnPressed.connect(self._handle_send)
         input_layout.addWidget(self.input_field, stretch=1)
 

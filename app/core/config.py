@@ -110,7 +110,22 @@ class AppConfig:
 
     @property
     def default_language(self) -> str:
-        return self.settings.get("assistant", {}).get("default_language", "Hinglish")
+        return self.settings.get("assistant", {}).get("default_language", "English")
+
+    @property
+    def agent_host(self) -> str:
+        return os.getenv("AGENT_HOST") or self.settings.get("agent", {}).get("host", "127.0.0.1")
+
+    @property
+    def agent_port(self) -> int:
+        env_port = os.getenv("AGENT_PORT")
+        if env_port and env_port.isdigit():
+            return int(env_port)
+        return int(self.settings.get("agent", {}).get("port", 8765))
+
+    @property
+    def default_control_mode(self) -> str:
+        return (os.getenv("SOUNDARYA_CONTROL_MODE") or self.settings.get("agent", {}).get("control_mode", "assisted")).lower()
 
     @property
     def wake_word(self) -> str:

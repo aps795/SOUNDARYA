@@ -6,10 +6,13 @@ import logging
 from typing import Callable, Dict, Any, Optional
 from app.core.state import AssistantState, ActionRequest, ExecutionResult, PermissionLevel
 from app.core.security import security_engine
+from app.core.i18n import get_message, normalize_language
 from app.ai.intent_engine import intent_engine, ParsedIntent
+from app.agent.device_agent import device_agent
+from app.agent.task_planner import is_emergency_stop_command, plan_compound_command
 from app.voice.tts import tts_engine
 from app.plugins import plugin_registry
-from app.database.repositories import ConversationRepository
+from app.database.repositories import ConversationRepository, UserProfileRepository
 from app.system.app_launcher import app_launcher
 
 logger = logging.getLogger("Soundarya.Core")
@@ -22,6 +25,7 @@ class SoundaryaEngine:
         self.state = AssistantState.IDLE
         self.session_id = str(uuid.uuid4())[:8]
         self.conv_repo = ConversationRepository()
+        self.profile_repo = UserProfileRepository()
         self.state_listeners: list[Callable[[AssistantState], None]] = []
         self.response_listeners: list[Callable[[str, str], None]] = []
 
@@ -30,6 +34,25 @@ class SoundaryaEngine:
             app_launcher.scan_installed_applications()
         except Exception as e:
             logger.warning(f"Initial application scan error: {e}")
+
+    def get_language(self) -> str:
+        """Read active response language from user profile (defaults to English)."""
+        try:
+            profile = self.profile_repo.get_profile()
+            return normalize_language(profile.get("preferred_language", "English"))
+        except Exception:
+            return "English"
+
+    def set_language(self, language: str) -> str:
+        """Persist active response language in user profile."""
+        normalized = normalize_language(language)
+        profile = self.profile_repo.get_profile()
+        self.profile_repo.update_profile(
+            name=profile.get("preferred_name", "User"),
+            language=normalized,
+            voice_rate=int(profile.get("voice_rate", 175)),
+        )
+        return normalized
 
     def add_state_listener(self, listener: Callable[[AssistantState], None]) -> None:
         self.state_listeners.append(listener)
@@ -46,52 +69,81 @@ class SoundaryaEngine:
             except Exception as e:
                 logger.error(f"Error in state listener: {e}")
 
-    def process_command(self, user_text: str, speak_output: bool = True) -> str:
-        """Process natural language command from text chat or transcribed voice."""
+    def process_command(self, user_text: str, speak_output: bool = True, source: str = "desktop") -> str:
+        """Process natural language command from text chat, voice, or paired mobile client."""
         if not user_text.strip():
             return ""
 
+        lang = self.get_language()
+
+        # 0. Emergency STOP kill switch always takes highest priority
+        if is_emergency_stop_command(user_text):
+            security_engine.trigger_emergency_stop()
+            stop_msg = get_message("emergency_stopped", language=lang)
+            self.set_state(AssistantState.IDLE)
+            return stop_msg
+
         self.set_state(AssistantState.PROCESSING)
 
-        # 1. Parse Intent & Extract Entities
-        parsed: ParsedIntent = intent_engine.parse(user_text)
-        logger.info(f"Parsed intent: category={parsed.intent_category}, action={parsed.action_name}")
-
-        # 2. Check if it's a registered operating system action
-        plugin = plugin_registry.get(parsed.action_name)
+        # 1. Check for multi-step or Local Device Agent plans first
+        plan = plan_compound_command(user_text)
         reply_text = ""
+        tool_used = "ai_chat"
+        intent_label = "chat:respond"
 
-        if plugin:
-            # 3. Security & Permission Validation
-            action_req = ActionRequest(
-                action_id=str(uuid.uuid4())[:8],
-                action_name=plugin.name,
-                category=parsed.intent_category,
-                parameters=parsed.parameters,
-                permission_level=plugin.required_permission
-            )
-
-            is_authorized, reason = security_engine.validate_and_authorize(action_req)
-            if not is_authorized:
-                reply_text = reason or "Access denied by security policy."
+        if plan:
+            intent_label = "agent:plan"
+            tool_used = plan[0]["action"] if len(plan) == 1 else "agent:multi_step"
+            self.set_state(AssistantState.EXECUTING)
+            plan_result = device_agent.execute_plan(plan, source=source)
+            reply_text = plan_result.message
+            if not plan_result.success:
                 self.set_state(AssistantState.ERROR)
-            else:
-                self.set_state(AssistantState.EXECUTING)
-                try:
-                    result: ExecutionResult = plugin.execute(parsed.parameters)
-                    reply_text = result.message
-                except Exception as e:
-                    logger.error(f"Execution error in plugin '{plugin.name}': {e}", exc_info=True)
-                    reply_text = f"An error occurred while executing {plugin.name}: {e}"
-                    self.set_state(AssistantState.ERROR)
         else:
-            # 4. Conversational reasoning through AI Provider
-            try:
-                active_ai = intent_engine.get_active_provider()
-                reply_text = active_ai.generate_response(prompt=parsed.cleaned_query)
-            except Exception as e:
-                logger.error(f"AI response generation error: {e}")
-                reply_text = f"Maaf kijiye, mujhe response generate karne mein samasya aayi: {e}"
+            # 2. Parse single-step intent & extract entities
+            parsed: ParsedIntent = intent_engine.parse(user_text)
+            intent_label = parsed.action_name
+            logger.info(f"Parsed intent: category={parsed.intent_category}, action={parsed.action_name}")
+
+            plugin = plugin_registry.get(parsed.action_name)
+            if plugin:
+                tool_used = plugin.name
+                action_req = ActionRequest(
+                    action_id=str(uuid.uuid4())[:8],
+                    action_name=plugin.name,
+                    category=parsed.intent_category,
+                    parameters={**parsed.parameters, "language": lang},
+                    permission_level=plugin.required_permission,
+                )
+
+                is_authorized, reason = security_engine.validate_and_authorize(action_req, source=source)
+                if not is_authorized:
+                    reply_text = reason or get_message("access_denied", language=lang)
+                    self.set_state(AssistantState.ERROR)
+                else:
+                    self.set_state(AssistantState.EXECUTING)
+                    try:
+                        result: ExecutionResult = plugin.execute(action_req.parameters)
+                        reply_text = result.message
+                        security_engine.record_execution_result(
+                            action_req, result.success, result.success, reply_text, source=source
+                        )
+                    except Exception as e:
+                        logger.error(f"Execution error in plugin '{plugin.name}': {e}", exc_info=True)
+                        reply_text = f"An error occurred while executing {plugin.name}: {e}"
+                        security_engine.record_execution_result(action_req, False, False, reply_text, source=source)
+                        self.set_state(AssistantState.ERROR)
+            else:
+                try:
+                    active_ai = intent_engine.get_active_provider()
+                    if hasattr(active_ai, "generate_response"):
+                        try:
+                            reply_text = active_ai.generate_response(prompt=parsed.cleaned_query, language=lang)  # type: ignore
+                        except TypeError:
+                            reply_text = active_ai.generate_response(prompt=parsed.cleaned_query)
+                except Exception as e:
+                    logger.error(f"AI response generation error: {e}")
+                    reply_text = get_message("ai_error", language=lang, error=e)
 
         # 5. Persist to Conversation History
         try:
@@ -99,14 +151,14 @@ class SoundaryaEngine:
                 session_id=self.session_id,
                 role="user",
                 content=user_text,
-                intent=parsed.action_name
+                intent=intent_label,
             )
             self.conv_repo.log_message(
                 session_id=self.session_id,
                 role="assistant",
                 content=reply_text,
-                intent=parsed.action_name,
-                tool_used=plugin.name if plugin else "ai_chat"
+                intent=intent_label,
+                tool_used=tool_used,
             )
         except Exception as e:
             logger.error(f"Failed to log conversation message: {e}")

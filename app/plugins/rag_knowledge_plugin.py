@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 from typing import Dict, Any
+from app.core.i18n import get_message
 from app.core.state import PermissionLevel, ExecutionResult
 from app.plugins.base_plugin import BasePlugin
 from app.memory.vector_store import vector_store
@@ -22,17 +23,18 @@ class KnowledgeSearchPlugin(BasePlugin):
 
     def execute(self, params: Dict[str, Any]) -> ExecutionResult:
         query = params.get("query", "").strip()
+        lang = params.get("language", "English")
         if not query:
             return ExecutionResult(success=False, message="Please provide a query for knowledge base search.")
 
         passages = vector_store.search(query, top_k=2)
         if passages:
             best = passages[0]
-            msg = f"Document '{best['filename']}' ke reference se:\n{best['content']}"
+            msg = get_message("rag_found", language=lang, filename=best["filename"], content=best["content"])
             return ExecutionResult(success=True, message=msg, data={"passages": passages})
         else:
             return ExecutionResult(
                 success=True,
-                message=f"Aapke personal documents mein '{query}' ke bare mein koi context nahi mila.",
+                message=get_message("rag_not_found", language=lang, query=query),
                 data={"passages": []}
             )

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 from typing import Dict, Any
+from app.core.i18n import get_message
 from app.core.state import PermissionLevel, ExecutionResult
 from app.plugins.base_plugin import BasePlugin
 from app.memory.memory_manager import memory_manager
@@ -22,6 +23,7 @@ class MemorySearchPlugin(BasePlugin):
 
     def execute(self, params: Dict[str, Any]) -> ExecutionResult:
         query = params.get("query", "").strip()
+        lang = params.get("language", "English")
         if not query:
             return ExecutionResult(success=False, message="Please specify what to search for in notes.")
 
@@ -31,12 +33,12 @@ class MemorySearchPlugin(BasePlugin):
 
         if structured:
             first = structured[0]
-            msg = f"Aapke personal notes mein mila: '{first['title']}' — {first['content']}"
+            msg = get_message("memory_found", language=lang, title=first["title"], content=first["content"])
         elif docs:
             first_doc = docs[0]
-            msg = f"Document '{first_doc['filename']}' mein mila: {first_doc['content'][:150]}..."
+            msg = get_message("memory_doc_found", language=lang, filename=first_doc["filename"], content=first_doc["content"][:150])
         else:
-            msg = f"Notes mein '{query}' se related koi record nahi mila."
+            msg = get_message("memory_not_found", language=lang, query=query)
 
         return ExecutionResult(success=True, message=msg, data=results)
 
@@ -58,6 +60,7 @@ class MemoryAddPlugin(BasePlugin):
         content = params.get("content", "").strip()
         category = params.get("category", "note")
         title = params.get("title", content[:30])
+        lang = params.get("language", "English")
 
         if not content:
             return ExecutionResult(success=False, message="Memory content cannot be empty.")
@@ -65,6 +68,6 @@ class MemoryAddPlugin(BasePlugin):
         mem_id = memory_manager.remember_fact(content=content, category=category, title=title)
         return ExecutionResult(
             success=True,
-            message="Ye information maine aapki personal memory mein save kar li hai.",
+            message=get_message("memory_saved", language=lang),
             data={"memory_id": mem_id}
         )

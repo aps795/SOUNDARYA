@@ -6,12 +6,15 @@ import sys
 import json
 import logging
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlparse, parse_qs
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from dataclasses import asdict
 
 from app.core.config import config
 from app.core.engine import core_engine
+from app.core.security import ControlMode, security_engine
+from app.agent.device_agent import device_agent
 from app.system.monitor import system_monitor
 from app.system.app_launcher import app_launcher
 from app.memory.memory_manager import memory_manager
@@ -22,11 +25,11 @@ WEB_DIR = Path(__file__).resolve().parent / "web"
 
 
 class SoundaryaHTTPHandler(BaseHTTPRequestHandler):
-    def log_message(self, format: str, *args: any) -> None:
+    def log_message(self, format: str, *args: Any) -> None:
         """Silent logging for clean terminal output."""
         return
 
-    def _send_json(self, data: any, status_code: int = 200) -> None:
+    def _send_json(self, data: Any, status_code: int = 200) -> None:
         payload = json.dumps(data, default=str).encode("utf-8")
         self.send_response(status_code)
         self.send_header("Content-Type", "application/json")
@@ -88,6 +91,34 @@ class SoundaryaHTTPHandler(BaseHTTPRequestHandler):
             self._send_json(memories)
             return
 
+        # 5. Settings & Control Mode API
+        if path == "/api/settings":
+            self._send_json({
+                "language": core_engine.get_language(),
+                "supported_languages": ["English", "Hindi", "Hinglish"],
+                "control_mode": security_engine.control_mode.value,
+                "supported_modes": [m.value for m in ControlMode],
+                "emergency_stop": security_engine.is_stopped(),
+                "ai_provider": config.ai_provider,
+            })
+            return
+
+        # 6. Audit Log API
+        if path == "/api/audit":
+            logs = security_engine.audit_repo.list_recent(limit=50)
+            self._send_json({"logs": logs})
+            return
+
+        # 7. Device Agent Actions Catalog
+        if path == "/api/agent/actions":
+            self._send_json({"actions": device_agent.list_actions()})
+            return
+
+        # 8. Paired Mobile Devices (no token hashes exposed)
+        if path == "/api/devices":
+            self._send_json({"devices": device_agent.device_repo.list_devices()})
+            return
+
         self.send_error(404, "Not Found")
 
     def do_POST(self) -> None:
@@ -131,6 +162,46 @@ class SoundaryaHTTPHandler(BaseHTTPRequestHandler):
             category = payload.get("category", "note")
             mem_id = memory_manager.remember_fact(content=content, category=category, title=title or None)
             self._send_json({"success": True, "memory_id": mem_id})
+            return
+
+        # 4. Update Settings (Language & Control Mode)
+        if path == "/api/settings":
+            updated = {}
+            if "language" in payload:
+                updated["language"] = core_engine.set_language(str(payload["language"]))
+            if "control_mode" in payload:
+                try:
+                    mode = security_engine.set_control_mode(str(payload["control_mode"]))
+                    updated["control_mode"] = mode.value
+                except ValueError:
+                    self._send_json({"success": False, "error": "Invalid control mode."}, 400)
+                    return
+            self._send_json({
+                "success": True,
+                "language": core_engine.get_language(),
+                "control_mode": security_engine.control_mode.value,
+                "emergency_stop": security_engine.is_stopped(),
+            })
+            return
+
+        # 5. Emergency STOP kill switch
+        if path == "/api/stop":
+            security_engine.trigger_emergency_stop()
+            self._send_json({
+                "success": True,
+                "emergency_stop": True,
+                "message": "Emergency STOP activated. All automation halted.",
+            })
+            return
+
+        # 6. Clear Emergency STOP
+        if path == "/api/reset":
+            security_engine.reset_emergency_stop()
+            self._send_json({
+                "success": True,
+                "emergency_stop": False,
+                "message": "Emergency STOP cleared. Automation ready.",
+            })
             return
 
         self.send_error(404, "Not Found")

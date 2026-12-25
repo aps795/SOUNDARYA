@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 from typing import Dict, Any
+from app.core.i18n import get_message
 from app.core.state import PermissionLevel, ExecutionResult
 from app.plugins.base_plugin import BasePlugin
 from app.system.os_bridge import os_bridge
@@ -23,8 +24,10 @@ class FolderOpenPlugin(BasePlugin):
 
     def execute(self, params: Dict[str, Any]) -> ExecutionResult:
         folder = params.get("folder_name", "downloads").strip()
+        lang = params.get("language", "English")
         success = os_bridge.open_folder(folder)
-        msg = f"{folder.capitalize()} folder open kar diya hai." if success else f"Could not find or open '{folder}'."
+        key = "folder_opened" if success else "folder_failed"
+        msg = get_message(key, language=lang, folder=folder.capitalize())
         return ExecutionResult(success=success, message=msg, data={"folder": folder})
 
 

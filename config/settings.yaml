@@ -1,9 +1,9 @@
 # SOUNDARYA System Configuration
 assistant:
   name: "SOUNDARYA"
-  version: "1.0.0"
-  tagline: "Personal AI Operating Assistant"
-  default_language: "Hinglish" # Options: "English", "Hindi", "Hinglish"
+  version: "2.0.0"
+  tagline: "Personal AI Assistant"
+  default_language: "English" # Options: "English", "Hindi", "Hinglish"
   wake_word: "soundarya"
 
 ui:
@@ -28,6 +28,13 @@ ai:
     - "English"
     - "Hindi"
     - "Hinglish"
+
+agent:
+  host: "127.0.0.1"
+  port: 8765
+  control_mode: "assisted" # Options: "safe", "assisted", "advanced"
+  require_confirmation_on_overwrite: true
+  require_active_window_before_input: true
 
 voice:
   tts_engine: "native" # "native", "pyttsx3", "piper"

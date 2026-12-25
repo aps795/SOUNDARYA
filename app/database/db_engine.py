@@ -13,7 +13,7 @@ SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS user_profiles (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     preferred_name TEXT DEFAULT 'User',
-    preferred_language TEXT DEFAULT 'Hinglish',
+    preferred_language TEXT DEFAULT 'English',
     voice_gender TEXT DEFAULT 'female',
     voice_rate INTEGER DEFAULT 175,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -60,6 +60,31 @@ CREATE TABLE IF NOT EXISTS task_reminders (
     due_date TIMESTAMP,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     completed_at TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    action_id TEXT NOT NULL,
+    action_name TEXT NOT NULL,
+    source TEXT DEFAULT 'desktop',
+    control_mode TEXT DEFAULT 'assisted',
+    parameters_json TEXT DEFAULT '{}',
+    permission_level TEXT DEFAULT 'SAFE',
+    allowed INTEGER DEFAULT 0,
+    verified INTEGER DEFAULT 0,
+    status TEXT DEFAULT 'logged',
+    message TEXT DEFAULT '',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS paired_devices (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    device_id TEXT UNIQUE NOT NULL,
+    device_name TEXT NOT NULL,
+    token_hash TEXT NOT NULL,
+    approved INTEGER DEFAULT 0,
+    last_seen_at TIMESTAMP,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 """
 

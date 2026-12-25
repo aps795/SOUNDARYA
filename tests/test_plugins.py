@@ -13,13 +13,16 @@ class TestCoreEngineAndPlugins(unittest.TestCase):
 
     def test_command_memory_add_and_search(self) -> None:
         add_reply = core_engine.process_command(
-            "Soundarya, remember that the secret master password is alpha-99",
+            "Soundarya, remember that the secret project codename is alpha-99",
             speak_output=False
         )
-        self.assertIn("personal memory mein save", add_reply)
+        self.assertTrue(
+            "Saved this information" in add_reply or "personal memory mein save" in add_reply,
+            f"Unexpected add reply: {add_reply}",
+        )
 
         search_reply = core_engine.process_command(
-            "Soundarya, meri personal notes mein secret master password search karo",
+            "Soundarya, search notes for secret project codename",
             speak_output=False
         )
         self.assertIn("alpha-99", search_reply)

@@ -21,8 +21,9 @@ class SystemMonitorPlugin(BasePlugin):
         return PermissionLevel.LEVEL_1
 
     def execute(self, params: Dict[str, Any]) -> ExecutionResult:
+        lang = params.get("language", "English")
         metrics = system_monitor.get_metrics()
-        summary = system_monitor.get_summary_text()
+        summary = system_monitor.get_summary_text(language=lang)
         return ExecutionResult(
             success=True,
             message=summary,
