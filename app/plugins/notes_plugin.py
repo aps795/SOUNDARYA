@@ -65,7 +65,10 @@ class MemoryAddPlugin(BasePlugin):
         if not content:
             return ExecutionResult(success=False, message="Memory content cannot be empty.")
 
-        mem_id = memory_manager.remember_fact(content=content, category=category, title=title)
+        try:
+            mem_id = memory_manager.remember_fact(content=content, category=category, title=title)
+        except ValueError as e:
+            return ExecutionResult(success=False, message=str(e))
         return ExecutionResult(
             success=True,
             message=get_message("memory_saved", language=lang),

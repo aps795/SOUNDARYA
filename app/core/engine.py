@@ -7,10 +7,13 @@ from typing import Callable, Dict, Any, Optional
 from app.core.state import AssistantState, ActionRequest, ExecutionResult, PermissionLevel
 from app.core.security import security_engine
 from app.core.i18n import get_message, normalize_language
+from app.ai.hybrid_router import hybrid_router
 from app.ai.intent_engine import intent_engine, ParsedIntent
 from app.agent.device_agent import device_agent
 from app.agent.task_planner import is_emergency_stop_command, plan_compound_command
+from app.memory.memory_manager import memory_manager
 from app.voice.tts import tts_engine
+from app.voice.voice_controller import voice_controller
 from app.plugins import plugin_registry
 from app.database.repositories import ConversationRepository, UserProfileRepository
 from app.system.app_launcher import app_launcher
@@ -52,6 +55,7 @@ class SoundaryaEngine:
             language=normalized,
             voice_rate=int(profile.get("voice_rate", 175)),
         )
+        voice_controller.set_language(normalized)
         return normalized
 
     def add_state_listener(self, listener: Callable[[AssistantState], None]) -> None:
@@ -135,12 +139,18 @@ class SoundaryaEngine:
                         self.set_state(AssistantState.ERROR)
             else:
                 try:
-                    active_ai = intent_engine.get_active_provider()
-                    if hasattr(active_ai, "generate_response"):
-                        try:
-                            reply_text = active_ai.generate_response(prompt=parsed.cleaned_query, language=lang)  # type: ignore
-                        except TypeError:
-                            reply_text = active_ai.generate_response(prompt=parsed.cleaned_query)
+                    # Pass recent conversation history and local-only RAG context
+                    recent_rows = self.conv_repo.get_recent(session_id=self.session_id, limit=6)
+                    history = [{"role": r["role"], "content": r["content"]} for r in recent_rows if r.get("role") in ("user", "assistant")]
+                    rag_context = memory_manager.build_rag_context(parsed.cleaned_query, max_items=3)
+                    reply_text, provider_used = hybrid_router.respond(
+                        prompt=parsed.cleaned_query,
+                        language=lang,
+                        history=history,
+                        rag_context=rag_context,
+                        allow_cloud_rag=False,  # Never upload personal docs/notes to cloud without permission
+                    )
+                    tool_used = f"ai:{provider_used}"
                 except Exception as e:
                     logger.error(f"AI response generation error: {e}")
                     reply_text = get_message("ai_error", language=lang, error=e)

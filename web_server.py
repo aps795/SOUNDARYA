@@ -15,6 +15,9 @@ from app.core.config import config
 from app.core.engine import core_engine
 from app.core.security import ControlMode, security_engine
 from app.agent.device_agent import device_agent
+from app.ai.hybrid_router import hybrid_router
+from app.voice.tts import tts_engine
+from app.voice.voice_controller import voice_controller
 from app.system.monitor import system_monitor
 from app.system.app_launcher import app_launcher
 from app.memory.memory_manager import memory_manager
@@ -119,6 +122,16 @@ class SoundaryaHTTPHandler(BaseHTTPRequestHandler):
             self._send_json({"devices": device_agent.device_repo.list_devices()})
             return
 
+        # 9. Voice Subsystem Status
+        if path == "/api/voice/status":
+            self._send_json(voice_controller.get_status())
+            return
+
+        # 10. Hybrid AI Status
+        if path == "/api/ai/status":
+            self._send_json(hybrid_router.get_status())
+            return
+
         self.send_error(404, "Not Found")
 
     def do_POST(self) -> None:
@@ -202,6 +215,23 @@ class SoundaryaHTTPHandler(BaseHTTPRequestHandler):
                 "emergency_stop": False,
                 "message": "Emergency STOP cleared. Automation ready.",
             })
+            return
+
+        # 7. Voice Settings (rate, volume, voice_name, enabled)
+        if path == "/api/voice/settings":
+            status = tts_engine.configure(
+                enabled=payload.get("enabled"),
+                rate=payload.get("rate"),
+                volume=payload.get("volume"),
+                voice_name=payload.get("voice_name"),
+            )
+            self._send_json({"success": True, "tts": status})
+            return
+
+        # 8. Stop active voice output
+        if path == "/api/voice/stop":
+            stopped = tts_engine.stop()
+            self._send_json({"success": True, "interrupted": stopped})
             return
 
         self.send_error(404, "Not Found")

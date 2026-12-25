@@ -18,6 +18,10 @@ openai>=1.10.0
 # Voice Processing
 pyttsx3>=2.90
 SpeechRecognition>=3.10.0
+# Optional offline neural voice engines (recommended for local Windows 11 voice):
+# faster-whisper>=1.0.0
+# piper-tts>=1.2.0
+# PyAudio>=0.2.14
 
 # Testing & Quality Assurance
 pytest>=7.4.0

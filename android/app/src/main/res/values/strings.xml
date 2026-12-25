@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SOUNDARYA MOBILE</string>
+    <string name="status_disconnected">Laptop: Disconnected</string>
+    <string name="hint_command">Command for your laptop...</string>
+    <string name="btn_send">SEND</string>
+    <string name="btn_voice">VOICE</string>
+    <string name="btn_stop">STOP</string>
+    <string name="btn_pair">PAIR</string>
+</resources>
