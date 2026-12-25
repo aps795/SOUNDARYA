@@ -136,11 +136,11 @@ class SoundaryaHTTPHandler(BaseHTTPRequestHandler):
         self.send_error(404, "Not Found")
 
 
-def run_server(port: int = 8080) -> None:
-    server_address = ("127.0.0.1", port)
+def run_server(port: int = 8080, host: str = "127.0.0.1") -> None:
+    server_address = (host, port)
     httpd = HTTPServer(server_address, SoundaryaHTTPHandler)
-    print(f"◈ SOUNDARYA Localhost Server is ONLINE:")
-    print(f"◈ URL: http://localhost:{port}")
+    print(f"◈ SOUNDARYA Web Server is ONLINE:")
+    print(f"◈ URL: http://{host}:{port}")
     print(f"◈ Press Ctrl+C to stop.")
     try:
         httpd.serve_forever()
@@ -150,5 +150,7 @@ def run_server(port: int = 8080) -> None:
 
 
 if __name__ == "__main__":
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
-    run_server(port)
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.getenv("PORT", "8080"))
+    default_host = "0.0.0.0" if (os.getenv("RENDER") or os.getenv("PORT")) else "127.0.0.1"
+    host = os.getenv("HOST", default_host)
+    run_server(port=port, host=host)
