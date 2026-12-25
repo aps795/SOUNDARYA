@@ -38,12 +38,16 @@ agent:
 
 voice:
   tts_engine: "native" # "native", "pyttsx3", "piper"
-  stt_engine: "speech_recognition" # "speech_recognition", "whisper"
+  stt_engine: "speech_recognition" # "speech_recognition", "faster-whisper"
+  voice_profile: "indian_female_soft"
+  preferred_locale: "en-IN" # Indian English (female)
+  voice_name: "" # Leave empty to auto-select best installed Indian female voice (Neerja/Heera/Swara/Veena/Lekha)
+  polite_tone: true
   push_to_talk: true
   continuous_listening: false
   wake_word_sensitivity: 0.6
-  speech_rate: 180
-  speech_volume: 0.95
+  speech_rate: 165 # Calm, clear, polite pace
+  speech_volume: 0.88 # Soft, gentle volume
 
 system:
   monitor_interval_sec: 1.0

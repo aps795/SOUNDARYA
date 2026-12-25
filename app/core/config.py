@@ -25,7 +25,15 @@ def _parse_simple_yaml(text: str) -> Dict[str, Any]:
         elif ":" in line:
             key, val = line.split(":", 1)
             key = key.strip()
-            val = val.strip().strip('"').strip("'")
+            val = val.strip()
+            # Strip inline YAML comments outside quotes
+            if val.startswith('"') and '"' in val[1:]:
+                val = val[1:val.index('"', 1)]
+            elif val.startswith("'") and "'" in val[1:]:
+                val = val[1:val.index("'", 1)]
+            elif "#" in val:
+                val = val.split("#", 1)[0].strip()
+            val = val.strip('"').strip("'")
             if val.lower() == "true":
                 typed_val: Any = True
             elif val.lower() == "false":
