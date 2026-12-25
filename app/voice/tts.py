@@ -1,8 +1,8 @@
 """Text-to-Speech synthesis coordinator for SOUNDARYA.
 
-Defaults to a clear, soft, and polite Indian female voice profile:
-  - Windows 11: Auto-selects installed Indian female voice (Neerja / Swara / Heera / etc., en-IN or hi-IN).
-  - macOS: Auto-selects installed Indian female voice (Veena / Lekha, falling back to Samantha/Moira).
+Defaults to a clear, soft, and polite UK English female voice profile (`en-GB`):
+  - Windows 11: Auto-selects installed UK female voice (Libby / Sonia / Hazel / Susan, en-GB).
+  - macOS: Auto-selects installed UK female voice (Serena / Kate / Martha / Stephanie, falling back to Moira/Samantha).
   - Piper TTS: Uses configured local neural ONNX voice model when `piper` binary & model are set.
   - Safe stdin piping (no PowerShell quote injection) and immediate interruption via `stop()`.
 """
@@ -23,24 +23,27 @@ from app.system.os_bridge import os_bridge
 
 logger = logging.getLogger("Soundarya.Voice.TTS")
 
-# Preferred Indian female voices ordered from most natural/clear English-India to Hindi-India
-INDIAN_FEMALE_MAC_VOICES = ("Veena", "Lekha", "Samantha", "Moira")
-INDIAN_FEMALE_WIN_VOICES = (
-    "Microsoft Neerja",
-    "Microsoft Heera",
-    "Microsoft Swara",
-    "Microsoft Kavya",
-    "Microsoft Ananya",
-    "Microsoft Kalpana",
-    "Neerja",
-    "Heera",
-    "Swara",
-    "Lekha",
-    "Veena",
-    "Aditi",
-    "Kajal",
+# Preferred UK English female voices (never picking male voices like Daniel/George/Arthur/Ryan)
+UK_FEMALE_MAC_VOICES = ("Serena", "Kate", "Martha", "Stephanie", "Tessa", "Moira", "Samantha")
+UK_FEMALE_WIN_VOICES = (
+    "Microsoft Libby",
+    "Microsoft Sonia",
+    "Microsoft Hazel",
+    "Microsoft Susan",
+    "Microsoft Serena",
+    "Microsoft Kate",
+    "Libby",
+    "Sonia",
+    "Hazel",
+    "Susan",
+    "Serena",
+    "Kate",
+    "Google UK English Female",
 )
-MALE_VOICE_HINTS = ("rishi", "ravi", "prabhat", "madhur", "hemant", "david", "mark", "alex", "daniel", "fred")
+MALE_VOICE_HINTS = (
+    "daniel", "george", "arthur", "ryan", "oliver", "malcolm", "gordon",
+    "rishi", "ravi", "prabhat", "madhur", "hemant", "david", "mark", "alex", "fred",
+)
 
 DEFAULT_SOFT_RATE = 165      # Calm, clear, unhurried words per minute
 DEFAULT_SOFT_VOLUME = 0.88   # Gentle, pleasant volume
@@ -55,7 +58,7 @@ def clean_speech_text(text: str) -> str:
 
 
 def select_best_macos_female_voice(available_lines: str) -> Optional[str]:
-    """Pick the best installed Indian female macOS voice (never choosing male voices like Rishi)."""
+    """Pick the best installed UK female macOS voice (never choosing male voices like Daniel)."""
     installed: List[str] = []
     for line in (available_lines or "").splitlines():
         parts = line.split()
@@ -63,13 +66,13 @@ def select_best_macos_female_voice(available_lines: str) -> Optional[str]:
             installed.append(parts[0].strip())
 
     installed_lower = {name.lower(): name for name in installed}
-    for candidate in INDIAN_FEMALE_MAC_VOICES:
+    for candidate in UK_FEMALE_MAC_VOICES:
         if candidate.lower() in installed_lower:
             return installed_lower[candidate.lower()]
 
-    # Fallback: any installed en_IN or hi_IN voice that is not a known male voice
+    # Fallback: any installed en_GB voice that is not a known male voice
     for line in (available_lines or "").splitlines():
-        if ("en_IN" in line or "hi_IN" in line) and not any(m in line.lower() for m in MALE_VOICE_HINTS):
+        if "en_GB" in line and not any(m in line.lower() for m in MALE_VOICE_HINTS):
             parts = line.split()
             if parts:
                 return parts[0].strip()
@@ -77,12 +80,12 @@ def select_best_macos_female_voice(available_lines: str) -> Optional[str]:
 
 
 def _build_windows_sapi_script(sapi_rate: int, sapi_vol: int, explicit_voice: str = "") -> str:
-    """Build a safe PowerShell script that selects an Indian female voice and reads text from stdin."""
+    """Build a safe PowerShell script that selects a UK English female voice and reads text from stdin."""
     if explicit_voice:
         safe_explicit = explicit_voice.replace("'", "''")
         voice_block = f"try {{ $s.SelectVoice('{safe_explicit}') }} catch {{ }}"
     else:
-        hints_ps = ",".join(f"'{h}'" for h in INDIAN_FEMALE_WIN_VOICES)
+        hints_ps = ",".join(f"'{h}'" for h in UK_FEMALE_WIN_VOICES)
         voice_block = (
             f"$preferred = @({hints_ps}); "
             "$voices = $s.GetInstalledVoices() | Where-Object { $_.Enabled } | ForEach-Object { $_.VoiceInfo }; "
@@ -92,7 +95,7 @@ def _build_windows_sapi_script(sapi_rate: int, sapi_vol: int, explicit_voice: st
             "  if ($match) { $picked = $match.Name; break } "
             "}; "
             "if (-not $picked) { "
-            "  $match = $voices | Where-Object { ($_.Culture.Name -eq 'en-IN' -or $_.Culture.Name -eq 'hi-IN') -and $_.Gender -eq 'Female' } | Select-Object -First 1; "
+            "  $match = $voices | Where-Object { $_.Culture.Name -eq 'en-GB' -and $_.Gender -eq 'Female' } | Select-Object -First 1; "
             "  if ($match) { $picked = $match.Name } "
             "}; "
             "if (-not $picked) { "
@@ -111,15 +114,15 @@ def _build_windows_sapi_script(sapi_rate: int, sapi_vol: int, explicit_voice: st
 
 
 class TextToSpeechEngine:
-    """Manages clear, soft, polite Indian female speech synthesis with safe interruption."""
+    """Manages clear, soft, polite UK English female speech synthesis with safe interruption."""
 
     def __init__(self) -> None:
         self.enabled = config.voice_output_enabled
         self.voice_profile: str = str(
-            os.getenv("VOICE_PROFILE") or config.get_setting("voice", "voice_profile", "indian_female_soft")
+            os.getenv("VOICE_PROFILE") or config.get_setting("voice", "voice_profile", "uk_female_soft")
         )
         self.preferred_locale: str = str(
-            os.getenv("VOICE_LOCALE") or config.get_setting("voice", "preferred_locale", "en-IN")
+            os.getenv("VOICE_LOCALE") or config.get_setting("voice", "preferred_locale", "en-GB")
         )
         self.rate: int = int(os.getenv("VOICE_RATE") or config.get_setting("voice", "speech_rate", DEFAULT_SOFT_RATE))
         self.volume: float = float(
@@ -190,7 +193,7 @@ class TextToSpeechEngine:
             "voice_profile": self.voice_profile,
             "preferred_locale": self.preferred_locale,
             "active_engine": active_engine,
-            "selected_voice": self.resolve_voice_name() or "auto (indian female)",
+            "selected_voice": self.resolve_voice_name() or "auto (uk female)",
             "piper_ready": piper_ready,
             "rate": self.rate,
             "volume": self.volume,
@@ -282,12 +285,12 @@ class TextToSpeechEngine:
                         stdin_text=cleaned,
                     )
                 elif shutil.which("espeak"):
-                    # Prefer Indian English female voice variant if available
+                    # Prefer UK English female voice variant if available
                     self._run_process([
                         "espeak",
-                        "-v", "en-in+f3",
+                        "-v", "en-gb+f3",
                         "-s", str(self.rate),
-                        "-p", "55",
+                        "-p", "54",
                         "-a", str(int(self.volume * 170)),
                         cleaned,
                     ])

@@ -98,28 +98,28 @@ class TestSTTTTSAndController(unittest.TestCase):
         for key in ("muted", "listening", "continuous_mode", "language", "wake_word", "stt", "tts"):
             self.assertIn(key, status)
 
-    def test_indian_female_soft_voice_selection(self) -> None:
+    def test_uk_female_soft_voice_selection(self) -> None:
         sample_mac = (
-            "Rishi               en_IN    # Hi my name is Rishi\n"
-            "Lekha               hi_IN    # Hi my name is Lekha\n"
+            "Daniel              en_GB    # Hi my name is Daniel\n"
+            "Moira               en_IE    # Hi my name is Moira\n"
             "Samantha            en_US    # Hi my name is Samantha\n"
         )
-        # Must pick Indian female Lekha and skip male Rishi
-        self.assertEqual(select_best_macos_female_voice(sample_mac), "Lekha")
+        # Must skip male Daniel and choose female Moira
+        self.assertEqual(select_best_macos_female_voice(sample_mac), "Moira")
 
-        sample_with_veena = "Veena               en_IN    # Hi my name is Veena\n" + sample_mac
-        self.assertEqual(select_best_macos_female_voice(sample_with_veena), "Veena")
+        sample_with_serena = "Serena              en_GB    # Hi my name is Serena\n" + sample_mac
+        self.assertEqual(select_best_macos_female_voice(sample_with_serena), "Serena")
 
         win_script = _build_windows_sapi_script(-1, 88)
-        self.assertIn("Microsoft Neerja", win_script)
-        self.assertIn("Microsoft Heera", win_script)
-        self.assertIn("Microsoft Swara", win_script)
+        self.assertIn("Microsoft Libby", win_script)
+        self.assertIn("Microsoft Sonia", win_script)
+        self.assertIn("Microsoft Hazel", win_script)
         self.assertIn("[Console]::In.ReadToEnd()", win_script)
 
         tts = TextToSpeechEngine()
         status = tts.get_status()
-        self.assertEqual(status["voice_profile"], "indian_female_soft")
-        self.assertEqual(status["preferred_locale"], "en-IN")
+        self.assertEqual(status["voice_profile"], "uk_female_soft")
+        self.assertEqual(status["preferred_locale"], "en-GB")
         self.assertEqual(status["rate"], 165)
         self.assertEqual(status["volume"], 0.88)
 

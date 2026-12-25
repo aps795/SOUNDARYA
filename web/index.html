@@ -839,7 +839,7 @@
             <button class="btn" id="btnEmergencySettings" style="border-color: var(--danger); color: var(--danger);" onclick="toggleEmergencyStop()">EMERGENCY STOP</button>
           </div>
           <div style="font-size: 0.78rem; color: var(--text-muted);">
-            Voice profile: Indian Female · Clear, Soft &amp; Polite (en-IN / hi-IN auto-select, gentle pace)
+            Voice profile: UK English Female · Clear, Soft &amp; Polite (en-GB auto-select, gentle pace)
           </div>
         </div>
 
@@ -1287,32 +1287,35 @@
 
     let selectedVoice = null;
 
-    function pickIndianFemaleVoice() {
+    function pickUKFemaleVoice() {
       if (!('speechSynthesis' in window)) return null;
       const voices = window.speechSynthesis.getVoices() || [];
       if (voices.length === 0) return null;
 
       const preferredNames = [
-        'neerja', 'heera', 'swara', 'veena', 'lekha', 'kavya',
-        'ananya', 'aditi', 'kajal', 'kalpana', 'google हिन्दी',
-        'samantha', 'moira', 'google uk english female'
+        'google uk english female', 'libby', 'sonia', 'hazel', 'susan',
+        'serena', 'kate', 'martha', 'stephanie', 'tessa', 'moira', 'samantha'
       ];
-      const maleHints = ['rishi', 'ravi', 'prabhat', 'madhur', 'hemant', 'david', 'mark', 'alex', 'daniel', 'fred'];
+      const maleHints = [
+        'google uk english male', 'daniel', 'george', 'arthur', 'ryan', 'oliver',
+        'malcolm', 'gordon', 'rishi', 'ravi', 'prabhat', 'madhur', 'hemant',
+        'david', 'mark', 'alex', 'fred'
+      ];
 
-      // 1. Exact preferred Indian female voice name match
+      // 1. Exact preferred UK English female voice name match
       for (const hint of preferredNames) {
         const match = voices.find(v => v.name.toLowerCase().includes(hint));
         if (match) return match;
       }
 
-      // 2. Any en-IN / hi-IN voice that is not a known male voice
-      const indianVoice = voices.find(v => {
+      // 2. Any en-GB voice that is not a known male voice
+      const ukVoice = voices.find(v => {
         const lang = (v.lang || '').toLowerCase();
         const name = (v.name || '').toLowerCase();
-        return (lang === 'en-in' || lang === 'hi-in' || lang.startsWith('en-in') || lang.startsWith('hi-in'))
+        return (lang === 'en-gb' || lang.startsWith('en-gb'))
           && !maleHints.some(m => name.includes(m));
       });
-      if (indianVoice) return indianVoice;
+      if (ukVoice) return ukVoice;
 
       // 3. Soft English female voice fallback
       const femaleEnglish = voices.find(v => {
@@ -1324,9 +1327,9 @@
     }
 
     if ('speechSynthesis' in window) {
-      selectedVoice = pickIndianFemaleVoice();
+      selectedVoice = pickUKFemaleVoice();
       window.speechSynthesis.onvoiceschanged = () => {
-        selectedVoice = pickIndianFemaleVoice();
+        selectedVoice = pickUKFemaleVoice();
       };
     }
 
@@ -1337,18 +1340,18 @@
       const utterance = new SpeechSynthesisUtterance(clean);
 
       if (!selectedVoice) {
-        selectedVoice = pickIndianFemaleVoice();
+        selectedVoice = pickUKFemaleVoice();
       }
       if (selectedVoice) {
         utterance.voice = selectedVoice;
-        utterance.lang = selectedVoice.lang || 'en-IN';
+        utterance.lang = selectedVoice.lang || 'en-GB';
       } else {
-        utterance.lang = 'en-IN';
+        utterance.lang = 'en-GB';
       }
 
-      // Clear, soft, calm, and polite delivery
+      // Clear, soft, calm, and polite UK female delivery
       utterance.rate = 0.94;
-      utterance.pitch = 1.05;
+      utterance.pitch = 1.03;
       utterance.volume = 0.88;
 
       utterance.onstart = () => setAssistantState('SPEAKING');
@@ -1363,7 +1366,7 @@
     }
 
     function previewVoice() {
-      speakText('Namaste! I am SOUNDARYA, your personal AI assistant. Please let me know how I may gently assist you today.');
+      speakText('Hello! I am SOUNDARYA, your personal AI assistant. Please let me know how I may help you today.');
     }
 
     // Command Execution
